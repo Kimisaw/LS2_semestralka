@@ -17,4 +17,31 @@ G_sym = simplify(G_sym);
 
 % Display as a rational function
 pretty(G_sym)
-%% Přechod
+
+%% Konverze na specificke prechod fce
+
+
+%Torque motoru na rychlost motoru:
+param_names = [I_m, I_l, k, b];
+params = [1, 3, 3, 0.06];
+
+valprep_p1 = subs(G_sym(1,1), param_names, params);
+valprep_p2 = subs(G_sym(1,2), param_names, params);
+
+[num1,den1] = numden(valprep_p1);
+[num2,den2] = numden(valprep_p2);
+
+num1 = sym2poly(num1);
+den1 = sym2poly(den1);
+num2 = sym2poly(num2);
+den2 = sym2poly(den2);
+
+P1 = tf(num1, den1);
+P2 = tf(num2,den2);
+%% Přechod P1
+step(P1)
+grid on;
+
+%% Přechod P2
+step(P2);
+grid on;
