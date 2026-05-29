@@ -52,3 +52,5 @@ grid on
 %% Frek P2
 bode(P2)
 grid on
+%% Both
+bode(P1,P2)
