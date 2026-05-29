@@ -43,5 +43,12 @@ step(P1)
 grid on;
 
 %% Přechod P2
-step(P2);
+step(P2)
 grid on;
+
+%% Frek P1
+bode(P1)
+grid on
+%% Frek P2
+bode(P2)
+grid on
