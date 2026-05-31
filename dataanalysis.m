@@ -21,4 +21,7 @@ data_iddata = iddata(y_filtered, u_filtered, Ts);
 
 %% 
 
+%load("P1d.mat")
+%P1d = tf(P1d.Numerator,P1d.Denominator);
+
 bode(P1d);
