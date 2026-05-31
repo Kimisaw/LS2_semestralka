@@ -19,7 +19,7 @@ u_filtered = medfilt1(u, window_size);
 data_iddata = iddata(y_filtered, u_filtered, Ts);
 
 
-%% 
+%% Bode comparison
 
 load("P1d.mat")
 load("P1.mat")
