@@ -26,7 +26,7 @@ cutoff_hz = cutoff_rad / (2*pi);  % ≈ 95.5 Hz
 Weight = tf(bf, af, Ts);
 
 tfestOpt = tfestOptions('WeightingFilter',Weight);
-P1d = tfest(data_iddata,4,4,'Ts',Ts,'InputDelay', 2,tfestOpt);
+P1d = tfest(data_iddata,4,3,'Ts',Ts,'InputDelay',2,tfestOpt);
 compare(data_iddata, P1d)
 
 dsys = zpk(P1d);
@@ -50,3 +50,66 @@ disp("Póly:");
 for p = sys.P{1, 1}
     disp(p)
 end
+
+%% Compare test
+
+compare(P1d,data_iddata)
+
+%% P1cap tvorba
+[z, p, k] = zpkdata(P1c);
+z = z{1};
+p = p{1};
+
+% Odstraň konkrétní nulu (např. z1 = -8424)
+z_new = z(z ~= -8424);  % ponech všechny nuly kromě -8424
+
+% Vytvoř nový model bez této nuly
+P1cap = zpk(z_new, p, k);
+P1cap.K = P1cap.K*(-8424);
+
+%% Bodeho P1cap
+bode(P1cap)
+
+%% P1cap extrakce param:
+
+[z, p, K] = zpkdata(P1cap);
+z = z{1};
+p = p{1};
+
+% 2. Najdi komplexní nuly (anti-rezonance)
+complex_zeros = z(imag(z) ~= 0);
+omega_z = abs(imag(complex_zeros(1)));  % ≈ 124.2 rad/s
+
+% 3. Najdi komplexní póly (rezonance)
+complex_poles = p(imag(p) ~= 0);
+omega_p = abs(imag(complex_poles(1)));  % ≈ 226.0 rad/s
+
+% 4. Najdi reálný pól blízko nuly (integrační chování)
+real_poles = p(imag(p) == 0);
+p_integral = real_poles(abs(real_poles) < 10);  % ≈ -1.6
+
+% 5. Zesílení integrátoru
+% Při nízkých frekvencích: P(s) ≈ K_int / s
+% K_int = limit s*P(s) pro s->0
+s = tf('s');
+K_int = dcgain(s * P1cap);
+
+% 6. Výpočet parametrů
+ratio_Jl_Jm = (omega_p/omega_z)^2 - 1;  % Jl/Jm
+
+% Ze zesílení integrátoru: K_int = 1/(Jm + Jl)
+J_sum = 1 / K_int;
+Jm = J_sum / (1 + ratio_Jl_Jm);
+Jl = ratio_Jl_Jm * Jm;
+
+% 7. Torzní tuhost
+k = Jl * omega_z^2;
+
+% Výpis
+fprintf('=== Fyzikální parametry dvouhmotového systému ===\n');
+fprintf('Anti-rezonanční frekvence: ω_z = %.1f rad/s (%.1f Hz)\n', omega_z, omega_z/(2*pi));
+fprintf('Rezonanční frekvence:       ω_p = %.1f rad/s (%.1f Hz)\n', omega_p, omega_p/(2*pi));
+fprintf('Poměr setrvačností:         Jl/Jm = %.2f\n', ratio_Jl_Jm);
+fprintf('Moment setrvačnosti motoru: Jm = %.6f kg·m²\n', Jm);
+fprintf('Moment setrvačnosti zátěže: Jl = %.6f kg·m²\n', Jl);
+fprintf('Torzní tuhost hřídele:       k = %.2f N·m/rad\n', k);
