@@ -11,12 +11,8 @@ y = detrend(data(:,5));   % rychlost motoru
 
 Ts = t(2) - t(1);
 
-window_size = 5;
-y_filtered = medfilt1(y, window_size);
-u_filtered = medfilt1(u, window_size);
-
 % Create iddata object
-data_iddata = iddata(y_filtered, u_filtered, Ts);
+data_iddata = iddata(y, u, Ts);
 
 
 %% Bode comparison
@@ -25,3 +21,19 @@ load("P1d.mat")
 load("P1.mat")
 
 bode(P1d,P1);
+%% Vypocet spoj. prenosu a nul
+
+P1c = d2c(P1d,'tustin');
+
+sys = zpk(P1c);
+
+disp("Nuly:");
+for z = sys.Z{1, 1}
+    disp(z)
+end
+
+
+disp("Póly:");
+for p = sys.P{1, 1}
+    disp(p)
+end
