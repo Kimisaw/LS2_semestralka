@@ -100,23 +100,21 @@ z = z{1};
 p = p{1};
 
 % Odstraň konkrétní nulu (např. z1 = -8424)
-z_new = z(z ~= -8424);  % ponech všechny nuly kromě -8424
-
-% Vytvoř nový model bez této nuly
+z_new = z(z ~= -8424);
 P1cap = zpk(z_new, p, k);
-P1cap.K = P1cap.K*(-8424);
+P1cap.K = P1cap.K * (-8424);
+% Convert delay to rational transfer function
+% 2 samples at Ts = 0.00025 s = 0.0005 s delay
+delay_sec = 2 * Ts;  % 0.0005 seconds
+
+% 1st order Pade approximation
+P1cap = P1c * pade(delay_sec, 1);
+P1cap.InputDelay = 0;
 
 %% P2cap tvorba
-[z, p, k] = zpkdata(P2c);
-z = z{1};
-p = p{1};
-
-% Odstraň konkrétní nulu (např. z1 = -8424)
-z_new = -5.9639;  % ponech všechny nuly kromě -8424
-
-% Vytvoř nový model bez této nuly
-P2cap = zpk(z_new, p, k);
-P2cap.K = P2cap.K*(-4.7297)*(-4.7297);
+delay_sec = 2 * Ts;  % 0.0005 seconds
+P2cap = P2c * pade(delay_sec, 1);
+P2cap.InputDelay = 0;
 
 %% Bodeho P1cap
 bode(P1cap)

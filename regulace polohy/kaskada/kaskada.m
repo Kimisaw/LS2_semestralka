@@ -15,17 +15,25 @@ clear P1cap;
 clear P2cap;
 
 %% Hodnoty
-weight = 0.5;
-[Kp, Ki, Kd, Tf] = piddata(rych2mom_reg);
-
+weight = 1;
+load("regulace polohy\kaskada\rych2momreg.mat");
+[Kp, Ki, Kd, Tf] = piddata(C);
 %% Simulink
 simulink;
 %% Preparace kombinace přenosu
 Ptot = weight*(P1omega) - (1+weight)*P2omega;
-% Remove cancelling poles/zeros
 Ptot_min = minreal(Ptot, 1e-4);
 
-% Further reduce to 4th-6th order
-Ptot_red = balred(Ptot_min, 4);  % try 4, if unstable try 5 or 6
+% Force SISO (in case of 1x2)
+if size(Ptot_min, 1) == 2
+    Ptot_min = Ptot_min(1, 1);
+end
 
+% Simply remove delay property — no Pade, no compensation
+Ptot_min.InputDelay = 0;
+
+% Reduce (now delay-free)
+Ptot_red = balred(Ptot_min, 4);
+
+% SISO Tool
 sisotool(Ptot_red)
