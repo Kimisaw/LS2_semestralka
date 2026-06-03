@@ -103,24 +103,18 @@ p = p{1};
 z_new = z(z ~= -8424);
 P1cap = zpk(z_new, p, k);
 P1cap.K = P1cap.K * (-8424);
+% Convert delay to rational transfer function
+% 2 samples at Ts = 0.00025 s = 0.0005 s delay
+delay_sec = 2 * Ts;  % 0.0005 seconds
 
-% Handle delay
-delay_sec = 2 * Ts;
-P1cap = P1cap * pade(delay_sec, 1);
+% 1st order Pade approximation
+P1cap = P1c * pade(delay_sec, 1);
 P1cap.InputDelay = 0;
 
-% Force SISO (in case it became 1x2)
-P1cap = P1cap(1, 1);
-
 %% P2cap tvorba
-P2cap = P2c;
-
-% Handle delay
-delay_sec = 2 * Ts;
-P2cap = P2cap * pade(delay_sec, 1);
+delay_sec = 2 * Ts;  % 0.0005 seconds
+P2cap = P2c * pade(delay_sec, 1);
 P2cap.InputDelay = 0;
-
-P2cap = P2cap(1, 1);
 
 %% Bodeho P1cap
 bode(P1cap)
