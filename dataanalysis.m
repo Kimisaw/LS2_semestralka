@@ -7,12 +7,13 @@ data = readmatrix('mereni.csv');
 frekvence = 4000;
 t = 0:1/frekvence:size(data,1)/frekvence-1/frekvence;
 u = data(:,4)-0.1;   % torque
-y = detrend(data(:,5));   % rychlost motoru
+y_motor = detrend(data(:,5));   % rychlost motoru
+y_load = detrend(data(:,6));
 
 Ts = t(2) - t(1);
 
 % Create iddata object
-data_iddata = iddata(y, u, Ts);
+data_iddata = iddata([y_motor, y_load], u, Ts);
 
 cutoff_rad = 600;  % rad/s         % vzorkovací frekvence
 
@@ -26,9 +27,23 @@ cutoff_hz = cutoff_rad / (2*pi);  % ≈ 95.5 Hz
 Weight = tf(bf, af, Ts);
 
 tfestOpt = tfestOptions('WeightingFilter',Weight);
-P1d = tfest(data_iddata,4,3,'Ts',Ts,'InputDelay',2,tfestOpt);
-compare(data_iddata, P1d)
+systems = tfest(data_iddata,4,[3; 1],'Ts',Ts,'InputDelay',2,tfestOpt);
 
+P1d = systems(1,1);
+P2d = systems(2,1);
+
+compare(data_iddata, P1d, P2d);
+
+den_common = P1d.Denominator;
+
+% Apply to load
+num_l = P2d.Numerator;
+P2dfix = idtf(num_l, den_common, 'Ts', P1d.Ts);
+
+% Simplify (cancel near-identical poles/zeros)
+P2d = minreal(tf(P2dfix));
+
+disp("Motor:")
 dsys = zpk(P1d);
 disp('Diskretni nuly:')
 for dz = dsys.Z{1,1}
@@ -51,9 +66,33 @@ for p = sys.P{1, 1}
     disp(p)
 end
 
+disp("Zátěž:")
+dsys = zpk(P2d);
+disp('Diskretni nuly:')
+for dz = dsys.Z{1,1}
+    disp(dz)
+end
+
+P2d_ss = ss(P2d);
+P2c_ss = d2c(P2d_ss, 'zoh');
+P2c = zpk(P2c_ss);
+sys = zpk(P2c);
+
+disp("Nuly:");
+for z = sys.Z{1, 1}
+    disp(z)
+end
+
+
+disp("Póly:");
+for p = sys.P{1, 1}
+    disp(p)
+end
+
 %% Compare test
 
 compare(P1d,data_iddata)
+
 
 %% P1cap tvorba
 [z, p, k] = zpkdata(P1c);
@@ -66,6 +105,18 @@ z_new = z(z ~= -8424);  % ponech všechny nuly kromě -8424
 % Vytvoř nový model bez této nuly
 P1cap = zpk(z_new, p, k);
 P1cap.K = P1cap.K*(-8424);
+
+%% P2cap tvorba
+[z, p, k] = zpkdata(P2c);
+z = z{1};
+p = p{1};
+
+% Odstraň konkrétní nulu (např. z1 = -8424)
+z_new = -5.9639;  % ponech všechny nuly kromě -8424
+
+% Vytvoř nový model bez této nuly
+P2cap = zpk(z_new, p, k);
+P2cap.K = P2cap.K*(-4.7297)*(-4.7297);
 
 %% Bodeho P1cap
 bode(P1cap)
