@@ -22,18 +22,40 @@ load("regulace polohy\kaskada\rych2momreg.mat");
 simulink;
 %% Preparace kombinace přenosu
 Ptot = weight*(P1omega) - (1+weight)*P2omega;
-Ptot_min = minreal(Ptot, 1e-4);
+Ptot = minreal(Ptot, 1e-4);
 
-% Force SISO (in case of 1x2)
-if size(Ptot_min, 1) == 2
-    Ptot_min = Ptot_min(1, 1);
+% Force SISO
+if size(Ptot, 1) > 1 || size(Ptot, 2) > 1
+    Ptot = Ptot(1, 1);
 end
 
-% Simply remove delay property — no Pade, no compensation
-Ptot_min.InputDelay = 0;
+% Store delay
+delay_sec = Ptot.InputDelay;
+if delay_sec == 0
+    delay_sec = 0.0005;
+end
 
-% Reduce (now delay-free)
-Ptot_red = balred(Ptot_min, 4);
+% Remove delay and convert to rational
+Ptot.InputDelay = 0;
+Ptot = pade(Ptot, 2);
 
-% SISO Tool
+% Force SISO again
+if size(Ptot, 1) > 1 || size(Ptot, 2) > 1
+    Ptot = Ptot(1, 1);
+end
+
+% Reduce order
+Ptot_red = balred(Ptot, 4);
+
+% Reapply delay
+Ptot_red.InputDelay = delay_sec;
+
+% SISO Tool (works now)
 sisotool(Ptot_red)
+%% Identifikace P regulatoru pro chybu pozice na omega_ref
+
+time = out.tout;
+loadspeed = out.simout;
+
+figure
+plot(time,loadspeed);

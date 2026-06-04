@@ -1,0 +1,58 @@
+clear;
+clc;
+%% Inicializace přenosů
+
+load("přenosy\P1cap.mat");
+load("přenosy\P2cap.mat");
+
+P1omega = tf(P1cap);  %momenty na rychlost
+P1omegaD = P1omega.Denominator{1,1};
+P1omegaN = P1omega.Numerator{1,1};
+P2omega = tf(P2cap);
+P2omegaD = P2omega.Denominator{1,1};
+P2omegaN = P2omega.Numerator{1,1};
+clear P1cap;
+clear P2cap;
+
+%% Hodnoty
+weight = 1;
+load("regulace polohy\kaskada\rych2momreg.mat");
+[Kp, Ki, Kd, Tf] = piddata(C);
+%% Simulink
+simulink;
+%% Preparace kombinace přenosu
+Ptot = weight*(P1omega) - (1+weight)*P2omega;
+Ptot_min = minreal(Ptot, 1e-4);
+
+% Force SISO (take first output if 1x2)
+if size(Ptot_min, 1) == 2
+    Ptot_min = Ptot_min(1, 1);
+end
+
+% Store original delay value
+delay_sec = Ptot_min.InputDelay;
+if delay_sec == 0
+    delay_sec = 2 * 2.5e-4;  % 0.0005 seconds (2 samples at Ts=0.00025)
+end
+
+% Step 1: Remove I/O delay
+Ptot_no_iodelay = Ptot_min;
+Ptot_no_iodelay.InputDelay = 0;
+
+% Step 2: Convert internal delays to rational using Pade (2nd order)
+% This handles the 1x2 issue from absorbed delay
+Ptot_rational = pade(Ptot_no_iodelay, 2);
+
+% Step 3: Force SISO again (pade may return MIMO)
+if size(Ptot_rational, 1) == 2
+    Ptot_rational = Ptot_rational(1, 1);
+end
+
+% Step 4: Reduce order (now delay-free rational model)
+Ptot_red = balred(Ptot_rational, 4);
+
+% Step 5: Reapply the original delay as I/O delay
+Ptot_red.InputDelay = delay_sec;
+
+% Step 6: Open SISO Tool
+sisotool(Ptot_red)
