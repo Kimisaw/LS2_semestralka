@@ -105,6 +105,8 @@ P1cap = zpk(z_new, p, k);
 P1cap.K = P1cap.K * (-8424);
 % Convert delay to rational transfer function
 % 2 samples at Ts = 0.00025 s = 0.0005 s delay
+P1delayed = P1cap;
+
 delay_sec = 2 * Ts;  % 0.0005 seconds
 
 % 1st order Pade approximation
@@ -112,6 +114,7 @@ P1cap = P1c * pade(delay_sec, 1);
 P1cap.InputDelay = 0;
 
 %% P2cap tvorba
+P2delayed = P2c;
 delay_sec = 2 * Ts;  % 0.0005 seconds
 P2cap = P2c * pade(delay_sec, 1);
 P2cap.InputDelay = 0;
