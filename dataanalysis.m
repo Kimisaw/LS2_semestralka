@@ -95,30 +95,29 @@ compare(P1d,data_iddata)
 
 
 %% P1cap tvorba
+% Common parameters
+Ts = 0.00025;
+delay_sec = 2 * Ts;
+s = tf('s');
+Pade_1st_order = (1 - s*delay_sec/2) / (1 + s*delay_sec/2);
+
+% For P1cap
 [z, p, k] = zpkdata(P1c);
 z = z{1};
 p = p{1};
-
-% Odstraň konkrétní nulu (např. z1 = -8424)
-z_new = z(z ~= -8424);
-P1cap = zpk(z_new, p, k);
-P1cap.K = P1cap.K * (-8424);
-% Convert delay to rational transfer function
-% 2 samples at Ts = 0.00025 s = 0.0005 s delay
-P1delayed = P1cap;
-
-delay_sec = 2 * Ts;  % 0.0005 seconds
-
-% 1st order Pade approximation
-P1cap = P1c * pade(delay_sec, 1);
+z(1) = [];
+P1cap = zpk(z, p, k);
+P1cap.K = P1cap.K * (-8.424317769482890e+03);
+P1cap = P1cap * Pade_1st_order;
 P1cap.InputDelay = 0;
 
 %% P2cap tvorba
-P2delayed = P2c;
-delay_sec = 2 * Ts;  % 0.0005 seconds
-P2cap = P2c * pade(delay_sec, 1);
-P2cap.InputDelay = 0;
+delay_sec = 2 * Ts;
+s = tf('s');
+Pade_1st_order = (1 - s*delay_sec/2) / (1 + s*delay_sec/2);
 
+P2cap = P2c * Pade_1st_order;
+P2cap.InputDelay = 0;
 %% Bodeho P1cap
 bode(P1cap)
 

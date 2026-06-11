@@ -1,0 +1,53 @@
+% Extract using piddata
+[Kp, Ki, Kd, Tf] = piddata(C);
+
+% Convert to standard form parameters
+Ti = Kp / Ki;  % Integral time constant
+N = Tf \ Kd;   % Note: This relationship depends on your controller structure
+
+fprintf('\n--- Converted to Standard Form Parameters ---\n');
+fprintf('Kp (Proportional Gain): %.6f\n', Kp);
+fprintf('Ti (Integral Time Constant): %.6f\n', Ti);
+fprintf('Td (Derivative Time Constant): %.6f\n', Kd);
+fprintf('N (Derivative Filter Divisor): %.6f\n', N);
+
+%% % Assuming you have a ZPK controller
+
+% Get numerator and denominator coefficients
+[num, den] = tfdata(C, 'v');
+
+% For a transfer function with 1 zero and 2 poles
+% General form: C(s) = (s + z) / ((s + p1)*(s + p2)) * gain
+% Or with an integrator: (s + z) / (s*(s + p))
+
+% Get zero and pole locations
+zeros_C = zero(C);
+poles_C = pole(C);
+gain_C = gain(C);
+
+fprintf('Zero(s): '); fprintf('%.6f ', zeros_C); fprintf('\n');
+fprintf('Pole(s): '); fprintf('%.6f ', poles_C); fprintf('\n');
+fprintf('Gain: %.6f\n', gain_C);
+
+% Check if we have exactly 1 zero and 2 poles
+if isscalar(zeros_C) && length(poles_C) == 2
+    
+    z = zeros_C(1);
+    p1 = poles_C(1);
+    p2 = poles_C(2);
+    K = gain_C;
+    
+    fprintf('\n--- Extracted Parameters ---\n');
+    fprintf('Zero: %.6f\n', z);
+    fprintf('Pole1: %.6f\n', p1);
+    fprintf('Pole2: %.6f\n', p2);
+    fprintf('Gain: %.6f\n', K);
+    
+    % The transfer function is: C(s) = K * (s - z) / ((s - p1)*(s - p2))
+    % Note: zpk uses (s - z) form, so zeros/poles are the actual roots
+    
+else
+    fprintf('Warning: Expected 1 zero and 2 poles, but got:\n');
+    fprintf('  Zeros: %d\n', length(zeros_C));
+    fprintf('  Poles: %d\n', length(poles_C));
+end
