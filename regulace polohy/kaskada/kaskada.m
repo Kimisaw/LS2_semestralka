@@ -37,4 +37,3 @@ end
 P2omega.InputDelay = delay_sec;
 %% Simulink
 simulink;
-%% Preparace kombinace přenosu
