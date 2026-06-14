@@ -95,11 +95,12 @@ end
 
 %% Choose poles - SLOW
 
-poles = [-3, -4, -5, -6, -1.5];
+poles_continuous = [-3, -4, -5, -6, -1.5];
+poles_discrete = exp(poles_continuous * Ts);
 
 % Try place
 try
-    K_ext = place(A_ext, B_ext, poles);
+    K_ext = place(A_ext, B_ext, poles_discrete);
     disp('Pole placement successful');
 end
 % Extract gains
