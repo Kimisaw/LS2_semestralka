@@ -165,161 +165,130 @@ grid on;
 
 fprintf('Steady-state error: %.6f\n', abs(r(end) - y(end,1)));
 
-%% ==================== Analýza citlivosti a vlivu zpoždění ====================
-% Tento kód navazuje na váš existující regulátor (K_x, K_i, A, B, C_motor, Ts)
+%% ==================== DISKRÉTNÍ ANALÝZA CITLIVOSTI ====================
+% Pracuje přímo s diskrétním modelem, bez převodu do spojitého času
 
-fprintf('\n=== Analýza citlivosti a vlivu zpoždění ===\n');
+[A, B, C, D, K_id] = idssdata(ss1);
+Ts = 1/4000;
+C_motor = C(1, :);
+
+% Zesílení z vašeho fungujícího návrhu (continuous poles)
+K_x = [-45264.6426, -6034.4608, 33375.2136, -12306.5098];
+K_i = -28.2403;
 
 %% 1. Sestavení diskrétního rozšířeného systému
-% Rozšířený stav: z = [x; integral]
-A_ext_discrete = [A, zeros(4,1); -C_motor*Ts, 1];  % integrátor: chi(k+1) = chi(k) + Ts*error
+A_ext_discrete = [A, zeros(4,1); -Ts * C_motor, 1];
 B_ext_discrete = [B; 0];
-K_ext_discrete = [K_x, K_i];
+K_ext = [K_x, K_i];
 
-% Ověření stability uzavřené smyčky v diskrétním čase
-A_cl_discrete = A_ext_discrete - B_ext_discrete * K_ext_discrete;
-cl_poles_discrete = eig(A_cl_discrete);
+%% 2. Otevřená smyčka L(z)
+L = ss(A_ext_discrete, B_ext_discrete, K_ext, 0, Ts);
+L = tf(L);
+L = minreal(L, 1e-6);
 
-fprintf('\n--- Stabilita uzavřené smyčky (diskrétní) ---\n');
-fprintf('Vlastní čísla uzavřené smyčky:\n');
-disp(cl_poles_discrete);
+%% 3. Citlivostní funkce S(z) a Ms
+S = feedback(1, L);
+[mag_S, w_S] = bode(S);
+Ms = max(squeeze(mag_S));
+fprintf('=== DISKRÉTNÍ ANALÝZA ===\n');
+fprintf('Bezpečnost ve stabilitě Ms = %.4f (%.2f dB)\n', Ms, 20*log10(Ms));
 
-if all(abs(cl_poles_discrete) < 1)
-    fprintf('Systém je STABILNÍ (všechny póly uvnitř jednotkové kružnice)\n');
+if Ms < 1.5
+    fprintf('  >> Výborná robustnost\n');
+elseif Ms < 2
+    fprintf('  >> Přijatelná robustnost\n');
+elseif Ms < 2.5
+    fprintf('  >> Hraniční robustnost\n');
 else
-    fprintf('SYSTÉM JE NESTABILNÍ! Póly mimo jednotkovou kružnici:\n');
-    disp(cl_poles_discrete(abs(cl_poles_discrete) >= 1));
+    fprintf('  >> Špatná robustnost\n');
 end
 
-%% 2. Přenos otevřené smyčky (diskrétní)
-sys_ol_discrete = ss(A_ext_discrete, B_ext_discrete, K_ext_discrete, 0, Ts);
-L_discrete = tf(sys_ol_discrete);
-
-% Diskrétní margin (pomocí nyquistu)
-figure('Name', 'Diskrétní otevřená smyčka', 'NumberTitle', 'off');
-nyquist(L_discrete);
-grid on;
-title('Nyquistův diagram - diskrétní otevřená smyčka');
-
-%% 3. Převod do spojitého času pro margin (pouze pro přibližnou analýzu)
-% Použijeme Tustinovu aproximaci (bilineární transformaci)
-sys_ol_continuous = d2c(sys_ol_discrete, 'tustin');
-L_cont = tf(sys_ol_continuous);
-L_cont = minreal(L_cont, 1e-6);
-
-% Omezení frekvenčního rozsahu pro numerickou stabilitu
-omega_range = logspace(-2, 4, 1000);
-
+%% 4. Gain a phase margin z diskrétního Nyquistova diagramu
+% Pro diskrétní systém margin() nefunguje přímo, použijeme allmargin()
 try
-    [Gm, Pm, Wcg, Wcp] = margin(L_cont);
+    margins = allmargin(L);
     
-    fprintf('\n--- Bez zpoždění (spojitá aproximace) ---\n');
-    fprintf('Bezpečnost v zesílení Gm = %.2f dB\n', 20*log10(Gm));
-    fprintf('Bezpečnost ve fázi Pm = %.2f deg\n', Pm);
-    fprintf('Frekvence fázového zlomu Wcg = %.2f rad/s\n', Wcg);
-    fprintf('Frekvence průchodu 0 dB Wcp = %.2f rad/s\n', Wcp);
+    fprintf('\n--- Bezpečnost v zesílení (Gm) ---\n');
+    if ~isempty(margins.GainMargin)
+        fprintf('Gm = %.2f dB\n', 20*log10(margins.GainMargin(1)));
+        fprintf('Frekvence: %.2f rad/s\n', margins.GMFrequency(1));
+    else
+        fprintf('Gm = Inf (systém je fázově stabilní)\n');
+    end
     
-    figure('Name', 'Spojitá aproximace - margin', 'NumberTitle', 'off');
-    margin(L_cont);
-    grid on;
-    title('Otevřená smyčka - spojitá aproximace (Tustin)');
+    fprintf('\n--- Bezpečnost ve fázi (Pm) ---\n');
+    if ~isempty(margins.PhaseMargin)
+        fprintf('Pm = %.2f deg\n', margins.PhaseMargin(1));
+        fprintf('Frekvence: %.2f rad/s\n', margins.PMFrequency(1));
+    else
+        fprintf('Pm = Inf\n');
+    end
+    
+    fprintf('\n--- Další vlastnosti ---\n');
+    fprintf('Delay margin: %.4f s\n', margins.DelayMargin(1));
     
 catch ME
-    fprintf('\n--- Spojitá aproximace selhala ---\n');
-    fprintf('Chyba: %s\n', ME.message);
-    fprintf('Přímý výpočet z diskrétního systému:\n');
+    fprintf('allmargin failed: %s\n', ME.message);
     
-    % Výpočet z diskrétní otevřené smyčky
-    [mag, phase, w] = bode(L_discrete);
-    mag = squeeze(mag);
-    phase = squeeze(phase);
+    % Manuální přístup: Nyquistův diagram
+    figure;
+    nyquist(L);
+    grid on;
+    title('Nyquistův diagram - diskrétní otevřená smyčka');
     
-    % Hledání průchodu 0 dB
-    idx_cross = find(mag >= 1, 1, 'last');
-    if ~isempty(idx_cross) && idx_cross < length(mag)
-        Wcp_discrete = w(idx_cross);
-        Pm_discrete = 180 + phase(idx_cross);
-        fprintf('Přibližný Wcp: %.2f rad/s\n', Wcp_discrete);
-        fprintf('Přibližný Pm: %.2f deg\n', Pm_discrete);
-    else
-        fprintf('Nebyl nalezen průchod 0 dB\n');
+    fprintf('\nPro odhad marginů použijte Nyquistův diagram:\n');
+    fprintf('- Vzdálenost od bodu (-1,0) určuje Ms\n');
+    fprintf('- Průsečík s reálnou osou určuje Gm\n');
+    fprintf('- Průsečík s jednotkovou kružnicí určuje Pm\n');
+end
+
+%% 5. Nyquistův diagram pro vizuální kontrolu
+figure('Name', 'Nyquist - diskrétní', 'NumberTitle', 'off');
+nyquist(L);
+grid on;
+title('Nyquistův diagram otevřené smyčky L(z)');
+zoom on;
+
+%% 6. Šířka pásma (diskrétní)
+T_cl = feedback(L, 1);
+bw = bandwidth(T_cl);
+fprintf('\n--- Šířka pásma ---\n');
+fprintf('bw = %.2f rad/s (%.2f Hz)\n', bw, bw/(2*pi));
+
+%% 7. Vliv zpoždění 2 kroků (přesně v diskrétním čase)
+Td = 2 * Ts;
+L_delayed = L * tf(1, 1, Ts, 'InputDelay', 2);
+L_delayed = minreal(L_delayed, 1e-6);
+
+S_delayed = feedback(1, L_delayed);
+[mag_Sd, ~] = bode(S_delayed);
+Ms_delayed = max(squeeze(mag_Sd));
+fprintf('\n=== VLIV ZPOŽDĚNÍ %d KROKŮ (%.2f ms) ===\n', 2, Td*1000);
+fprintf('Ms se zpožděním = %.4f (%.2f dB)\n', Ms_delayed, 20*log10(Ms_delayed));
+fprintf('Zhoršení Ms: +%.4f\n', Ms_delayed - Ms);
+
+try
+    margins_d = allmargin(L_delayed);
+    if ~isempty(margins_d.PhaseMargin)
+        fprintf('Pm se zpožděním: %.2f deg\n', margins_d.PhaseMargin(1));
     end
+catch
+    % Skip
 end
 
-%% 4. Citlivostní funkce a Ms (z diskrétního systému)
-S_discrete = feedback(1, L_discrete);
-[mag_S, w_S] = bodemag(S_discrete, {0.1, 1000});
-Ms_discrete = max(mag_S);
+%% 8. Porovnání citlivostních funkcí
+figure('Name', 'Citlivostní funkce - porovnání', 'NumberTitle', 'off');
+bodemag(S, 'b-', S_delayed, 'r--');
+grid on;
+legend('Bez zpoždění', sprintf('Zpoždění %d kroky', 2));
+title('Citlivostní funkce S(z) - diskrétní');
 
-fprintf('\n--- Bezpečnost ve stabilitě (Ms) ---\n');
-fprintf('Ms (z diskrétního systému) = %.2f (%.2f dB)\n', Ms_discrete, 20*log10(Ms_discrete));
-
-if Ms_discrete < 1.5
-    fprintf('  >> Výborná robustnost\n');
-elseif Ms_discrete < 2
-    fprintf('  >> Přijatelná robustnost\n');
-else
-    fprintf('  >> Špatná robustnost (systém je citlivý)\n');
-end
-
-%% 5. Vliv dopravního zpoždění 2 kroků
-Td = 2 * Ts;  % 0.0005 s
-fprintf('\n--- S dopravním zpožděním %d kroků (%.4f s = %.2f ms) ---\n', 2, Td, Td*1000);
-
-% Přidání zpoždění k diskrétnímu systému
-L_discrete_delayed = L_discrete * tf(1, 1, Ts, 'InputDelay', 2);
-
-% Výpočet Ms se zpožděním
-S_delayed = feedback(1, L_discrete_delayed);
-[mag_Sd, ~] = bodemag(S_delayed, {0.1, 1000});
-Ms_delayed = max(mag_Sd);
-fprintf('Ms se zpožděním = %.2f (%.2f dB)\n', Ms_delayed, 20*log10(Ms_delayed));
-fprintf('Zhoršení Ms: +%.2f\n', Ms_delayed - Ms_discrete);
-
-%% 6. Šířka pásma
-T_cl_discrete = feedback(L_discrete, 1);
-bw_discrete = bandwidth(T_cl_discrete);
-fprintf('\n--- Šířka pásma uzavřené smyčky ---\n');
-fprintf('Šířka pásma (diskrétní): %.2f rad/s (%.2f Hz)\n', bw_discrete, bw_discrete/(2*pi));
-
-% Teoretické omezení
-bw_max = 1 / (2 * Td);
-fprintf('Teoretické omezení pro zpoždění Td=%.2f ms: bw < %.2f rad/s (%.2f Hz)\n', ...
-        Td*1000, bw_max, bw_max/(2*pi));
-
-%% 7. Tabulka výsledků
-fprintf('\n=== SHRNUTÍ VÝSLEDKŮ ===\n');
-fprintf('----------------------------------------------------------\n');
-fprintf('Veličina                    | Hodnota\n');
-fprintf('----------------------------------------------------------\n');
-fprintf('Uzavřená smyčka stabilní?   | %s\n', all(abs(cl_poles_discrete) < 1) ? 'ANO' : 'NE');
-fprintf('Ms (bezpečnost ve stabilitě) | %.2f\n', Ms_discrete);
-fprintf('Šířka pásma [rad/s]         | %.2f\n', bw_discrete);
-if exist('Pm_discrete', 'var')
-    fprintf('Fázová bezpečnost (přibl.)  | %.2f deg\n', Pm_discrete);
-end
-fprintf('Ms se zpožděním 2 kroky    | %.2f\n', Ms_delayed);
-fprintf('----------------------------------------------------------\n');
-
-%% 8. Diskuze
-fprintf('\n=== DISKUSE ===\n');
-fprintf('1. Stabilita systému:\n');
-if all(abs(cl_poles_discrete) < 1)
-    fprintf('   Regulátor je stabilní - všechny póly jsou uvnitř jednotkové kružnice.\n');
-else
-    fprintf('   Regulátor NENÍ stabilní - je třeba upravit zesílení.\n');
-end
-
-fprintf('\n2. Vliv dopravního zpoždění 2 kroků (%.2f ms):\n', Td*1000);
-fprintf('   - Ms vzrostlo z %.2f na %.2f (zhoršení robustnosti)\n', Ms_discrete, Ms_delayed);
-fprintf('   - Pro praktickou implementaci je třeba počítat s tímto zhoršením.\n');
-
-fprintf('\n3. Omezení šířky pásma:\n');
-fprintf('   - Dosažitelná šířka pásma je omezena vzorkovací frekvencí a zpožděním.\n');
-fprintf('   - Pro Td = %.2f ms je teoretické maximum bw < %.2f rad/s.\n', Td*1000, bw_max);
-fprintf('   - Vaše současná bw = %.2f rad/s toto omezení ', bw_discrete);
-if bw_discrete < bw_max
-    fprintf('SPLŇUJE.\n');
-else
-    fprintf('NESPLŇUJE (je třeba zpomalit regulátor).\n');
-end
+%% 9. Tabulka výsledků
+fprintf('\n=== SHRNUTÍ VÝSLEDKŮ (DISKRÉTNÍ ANALÝZA) ===\n');
+fprintf('--------------------------------------------------------\n');
+fprintf('Veličina                        | Hodnota\n');
+fprintf('--------------------------------------------------------\n');
+fprintf('Ms [-]                          | %.4f\n', Ms);
+fprintf('Ms se zpožděním [-]             | %.4f\n', Ms_delayed);
+fprintf('Šířka pásma [rad/s]             | %.2f\n', bw);
+fprintf('--------------------------------------------------------\n');
