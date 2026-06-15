@@ -20,11 +20,11 @@ load_position = data(:,8);
 figure;
 plot(t_full,load_position);
 hold on;
-line([0, 180], [1000, 1000], 'Color', 'g', 'LineStyle', '-', 'LineWidth', 1.5);
-line([210, 250], [1000, 1000], 'Color', 'g', 'LineStyle', '-', 'LineWidth', 1.5,'HandleVisibility','off');
-line([180, 210], [1500, 1500], 'Color', 'g', 'LineStyle', '-', 'LineWidth', 1.5,'HandleVisibility','off');
-xline(180, 'r', 'LineWidth', 1.5);  %at x=5, red dashed line
-xline(210, 'r', 'LineWidth', 1.5,'HandleVisibility','off');  %at x=5, red dashed line
+line([0, 181], [1000, 1000], 'Color', 'g', 'LineStyle', '-', 'LineWidth', 1.5);
+line([211, 250], [1000, 1000], 'Color', 'g', 'LineStyle', '-', 'LineWidth', 1.5,'HandleVisibility','off');
+line([181, 211], [1500, 1500], 'Color', 'g', 'LineStyle', '-', 'LineWidth', 1.5,'HandleVisibility','off');
+xline(181, 'r', 'LineWidth', 1.5);  %at x=5, red dashed line
+xline(211, 'r', 'LineWidth', 1.5,'HandleVisibility','off');  %at x=5, red dashed line
 %xline(4, 'r', 'LineWidth', 1.5,'HandleVisibility','off');  %at x=5, red dashed line
 xlabel('čas [s]')
 ylabel('Pozice zátěže')
